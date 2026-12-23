@@ -1,0 +1,9 @@
+# Python 3.10-3.12 (64-bit). Pinned: newer MediaPipe releases drop mp.solutions.
+mediapipe==0.10.21
+numpy>=1.26,<2
+opencv-contrib-python==4.11.0.86
+cryptography>=42
+pillow>=10
+
+# Optional phone check (large download, pulls PyTorch):
+#   pip install ultralytics "opencv-python==4.11.0.86" "numpy<2"

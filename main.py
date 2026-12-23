@@ -1,0 +1,165 @@
+"""AegisVision entry point: SAFE -> WARNING -> LOCKED state machine."""
+import argparse
+import logging
+import time
+from enum import Enum
+
+import config
+
+log = logging.getLogger("aegis")
+
+
+class State(Enum):
+    SAFE = "SAFE"
+    WARNING = "WARNING"
+    LOCKED = "LOCKED"
+
+
+class ThreatEngine:
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.state = State.SAFE
+        self.hits = 0
+        self.away_since = self.clear_since = None
+        self.reason = ""
+
+    def step(self, obs, now):
+        """Feed each NEW observation once. Returns the state."""
+        reason = "phone" if obs.phone else "bystander" if obs.bystander_facing else ""
+        self.hits = self.hits + 1 if reason else 0
+        confirmed = self.hits >= config.CONFIRM_FRAMES
+
+        if obs.primary_present:
+            self.away_since = None
+        elif self.away_since is None:
+            self.away_since = now
+        # "away" is already debounced by time, so it locks without frame confirmation
+        if config.AWAY_LOCK_S and self.away_since is not None and now - self.away_since >= config.AWAY_LOCK_S:
+            reason, confirmed = reason or "user away", True
+
+        if reason:
+            self.reason, self.clear_since = reason, None
+            if self.state != State.LOCKED:
+                self.state = State.LOCKED if confirmed else State.WARNING
+        elif self.state == State.WARNING:
+            self.state = State.SAFE
+        elif self.state == State.LOCKED:
+            if self.clear_since is None:
+                self.clear_since = now
+            if now - self.clear_since >= config.COOLDOWN_S:
+                self.state = State.SAFE
+        return self.state
+
+
+def draw_debug(cv2, obs, state):
+    view = obs.frame.copy()
+    for (x1, y1, x2, y2), role, yaw, pitch in obs.faces:
+        color = (0, 255, 0) if role == "USER" else (0, 0, 255)
+        cv2.rectangle(view, (x1, y1), (x2, y2), color, 2)
+        cv2.putText(view, f"{role} y{yaw:.0f} p{pitch:.0f}", (x1, max(y1 - 8, 15)), 0, 0.6, color, 2)
+    cv2.putText(view, f"{state.value} phone={obs.phone}", (10, 25), 0, 0.7, (0, 255, 255), 2)
+    cv2.imshow("AegisVision debug", view)
+    cv2.waitKey(1)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="AegisVision privacy shield")
+    ap.add_argument("--camera", type=int, default=0)
+    ap.add_argument("--dry-run", action="store_true", help="print states only: no overlay, no log")
+    ap.add_argument("--debug", action="store_true", help="preview window with boxes and angles")
+    args = ap.parse_args()
+    logging.basicConfig(level=logging.DEBUG if args.debug else logging.INFO,
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.getLogger("PIL").setLevel(logging.WARNING)
+
+    from detector import Detector
+    from overlay import Hotkeys, Shield, make_root
+
+    engine, hotkeys, detector = ThreatEngine(), Hotkeys(), Detector(args.camera)
+    ctl = {"seq": 0, "snooze": 0.0, "paused": False, "code": 0}
+
+    try:
+        root = make_root()
+    except Exception as exc:
+        if not args.dry_run:
+            log.error("Cannot start the overlay (%s). Use --dry-run.", exc)
+            return 1
+        root = None
+
+    audit = None
+    if not args.dry_run:
+        try:
+            from logger import AuditLog
+            audit = AuditLog()
+        except Exception as exc:
+            log.error("Audit log OFF: %s", exc)
+
+    def clear():
+        engine.reset()
+        shield.hide()
+        ctl["snooze"] = time.monotonic() + config.SNOOZE_S
+        log.info("Cleared; snoozing %.0f s.", config.SNOOZE_S)
+
+    shield = Shield(root, clear)
+
+    def tick():
+        """One UI-thread cycle. Returns False to quit."""
+        for key in hotkeys.poll():
+            if key == "quit":
+                return False
+            if key == "clear":
+                clear()
+            if key == "pause":
+                ctl["paused"] = not ctl["paused"]
+                engine.reset()
+                shield.hide()
+                log.info("Paused." if ctl["paused"] else "Resumed.")
+        if detector.failed:
+            ctl["code"] = 1
+            return False
+        obs, now = detector.latest, time.monotonic()
+        if obs is None or obs.seq == ctl["seq"]:
+            return True
+        ctl["seq"] = obs.seq
+        if not ctl["paused"] and now >= ctl["snooze"]:
+            before = engine.state
+            state = engine.step(obs, now)
+            if state != before:
+                log.info("%s -> %s %s", before.value, state.value, engine.reason)
+                if state == State.LOCKED and not args.dry_run:
+                    shield.show(engine.reason)
+                    if audit:
+                        audit.record(engine.reason, obs.frame)
+                elif state == State.SAFE:
+                    shield.hide()
+        if args.debug:
+            draw_debug(detector.cv2, obs, engine.state)
+        return True
+
+    def loop():
+        if tick():
+            root.after(15, loop)
+        else:
+            root.quit()
+
+    detector.start()
+    log.info("Running. Ctrl+Alt+U clear, Ctrl+Alt+P pause, Ctrl+Alt+Q quit (Ctrl+C in dry run).")
+    try:
+        if root:
+            root.after(15, loop)
+            root.mainloop()
+        else:
+            while tick():
+                time.sleep(0.015)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        detector.stop()
+        detector.join(timeout=3)
+    return ctl["code"]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

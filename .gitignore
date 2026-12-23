@@ -1,0 +1,16 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.pt
+*.db
+*.sqlite3
+*.enc
+build/
+dist/
+*.spec
+snapshots/
+*.jpg
+*.png
+.env
+
