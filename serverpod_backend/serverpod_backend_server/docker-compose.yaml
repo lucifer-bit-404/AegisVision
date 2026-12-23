@@ -1,0 +1,44 @@
+services:
+  # Development services
+  postgres:
+    image: ghcr.io/serverpod/postgres:16
+    ports:
+      - "8090:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: serverpod_backend
+      POSTGRES_PASSWORD: "NBonDaNNif_XJmS1f-g2k4NletDjpOr5"
+    volumes:
+      - serverpod_backend_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:6.2.6
+    ports:
+      - "8091:6379"
+    command: redis-server --requirepass "msJniWd5EEUqGId3Tlfxxvj-ci4oc_wq"
+    environment:
+      - REDIS_REPLICATION_MODE=master
+
+  # Test services
+  postgres_test:
+    image: ghcr.io/serverpod/postgres:16
+    ports:
+      - "9090:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: serverpod_backend_test
+      POSTGRES_PASSWORD: "oIRn_v5FRROx1JFChtLL4jBX1OwO-sv_"
+    volumes:
+      - serverpod_backend_test_data:/var/lib/postgresql/data
+
+  redis_test:
+    image: redis:6.2.6
+    ports:
+      - "9091:6379"
+    command: redis-server --requirepass "Uor3N0IV7F7kuaBamYAI_0zUEMBGFTMa"
+    environment:
+      - REDIS_REPLICATION_MODE=master
+
+volumes:
+  serverpod_backend_data:
+  serverpod_backend_test_data:

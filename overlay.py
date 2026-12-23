@@ -47,7 +47,11 @@ class Shield:
     def _blurred_screen(self):
         try:
             from PIL import ImageFilter, ImageGrab, ImageTk
-            shot = ImageGrab.grab().filter(ImageFilter.GaussianBlur(config.BLUR_RADIUS))
+            try:
+                shot = ImageGrab.grab(all_screens=True)
+            except TypeError:
+                shot = ImageGrab.grab()
+            shot = shot.filter(ImageFilter.GaussianBlur(config.BLUR_RADIUS))
             return ImageTk.PhotoImage(shot)     # held in memory only, never saved
         except Exception as exc:
             log.warning("Blur failed, using stealth mode: %s", exc)
@@ -60,8 +64,11 @@ class Shield:
             self._photo = self._blurred_screen() if config.OVERLAY_MODE == "blur" else None
             win = tk.Toplevel(self.root, bg="#0b0f14")
             win.overrideredirect(True)
-            w, h = win.winfo_screenwidth(), win.winfo_screenheight()   # primary monitor only
-            win.geometry(f"{w}x{h}+0+0")
+            win.update_idletasks()
+            # Virtual root bounds cover all connected monitors
+            w, h = win.winfo_vrootwidth(), win.winfo_vrootheight()
+            x, y = win.winfo_vrootx(), win.winfo_vrooty()
+            win.geometry(f"{w}x{h}+{x}+{y}")
             win.attributes("-topmost", True)
             if self._photo:
                 tk.Label(win, image=self._photo, bd=0).place(x=0, y=0)

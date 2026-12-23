@@ -1,0 +1,63 @@
+import 'package:serverpod_auth_idp_server/core.dart';
+import 'package:serverpod_auth_idp_server/providers/email.dart';
+import 'package:serverpod_cloud_storage/serverpod_cloud_storage.dart';
+
+import 'src/cache_busting.dart';
+import 'src/generated/serverpod.dart';
+import 'src/web/routes/alerts_api_route.dart';
+import 'src/web/routes/dashboard_route.dart';
+import 'src/web/routes/health_api_route.dart';
+
+/// The starting point of the Serverpod server.
+void run(List<String> args) async {
+  // Initialize Serverpod. The generated Serverpod class is already connected
+  // with your project's generated code.
+  final pod = Serverpod(args);
+
+  // Initialize authentication services for the server.
+  // Token managers will be used to validate and issue authentication keys,
+  // and the identity providers will be the authentication options available for users.
+  pod.initializeAuthServices(
+    tokenManagerBuilders: [
+      // Use JWT for authentication keys towards the server.
+      JwtConfigFromPasswords(),
+    ],
+    identityProviderBuilders: [
+      ServerpodCloudEmailIdpConfig(
+        appDisplayName: 'AegisVision Cloud Companion',
+      ),
+    ],
+  );
+
+  // AegisVision Web Dashboard & REST API Routes
+  pod.webServer.addRoute(DashboardRoute(), '/');
+  pod.webServer.addRoute(DashboardRoute(), '/index.html');
+  pod.webServer.addRoute(HealthApiRoute(), '/health');
+  pod.webServer.addRoute(AlertsApiRoute(), '/api/alerts');
+  pod.webServer.addRoute(AlertsApiRoute(), '/api/alerts/*');
+
+  // Serve all files in the web/static relative directory under /web.
+  // These are used by the default web page.
+  pod.webServer.addRoute(
+    StaticRoute.withCacheBusting(cacheBustingConfig),
+    cacheBustingConfig.mountPrefix,
+  );
+
+  // Configure cloud storage.
+  // This setup works with Serverpod Cloud without extra configuration.
+  // If you want to use a custom provider for cloud storage, replace these
+  // with your preferred provider.
+  pod.addCloudStorage(
+    await ServerpodCloudProvider.private(
+      fallback: () => DatabaseCloudStorage('private'),
+    ),
+  );
+  pod.addCloudStorage(
+    await ServerpodCloudProvider.public(
+      fallback: () => DatabaseCloudStorage('public'),
+    ),
+  );
+
+  // Start the server.
+  await pod.start();
+}

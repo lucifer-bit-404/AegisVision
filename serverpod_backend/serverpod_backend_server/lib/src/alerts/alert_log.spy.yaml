@@ -1,0 +1,7 @@
+class: AlertLog
+table: aegis_alert_log
+fields:
+  timestamp: String
+  threatType: String
+  deviceId: String
+  state: String

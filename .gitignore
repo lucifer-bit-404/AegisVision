@@ -1,3 +1,4 @@
+# Python
 .venv/
 venv/
 __pycache__/
@@ -14,3 +15,21 @@ snapshots/
 *.png
 .env
 
+# Serverpod & Dart
+.dart_tool/
+.packages
+pubspec.lock
+serverpod_backend/**/.dart_tool/
+serverpod_backend/**/build/
+serverpod_backend/**/.pub/
+serverpod_backend_server/.dart_tool/
+serverpod_backend_server/build/
+serverpod_backend_client/.dart_tool/
+serverpod_backend_client/build/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.key

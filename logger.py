@@ -28,7 +28,11 @@ class AuditLog:
     def __init__(self):
         config.DB_PATH.parent.mkdir(parents=True, exist_ok=True)
         self.fernet = _fernet()
-        self.db = sqlite3.connect(config.DB_PATH)
+        self.db = sqlite3.connect(config.DB_PATH, timeout=10.0)
+        try:
+            self.db.execute("PRAGMA journal_mode=WAL;")
+        except Exception:
+            pass
         self.db.execute("CREATE TABLE IF NOT EXISTS events"
                         "(id INTEGER PRIMARY KEY, ts TEXT NOT NULL, payload BLOB NOT NULL)")
 

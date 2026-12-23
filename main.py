@@ -46,10 +46,14 @@ class ThreatEngine:
         elif self.state == State.WARNING:
             self.state = State.SAFE
         elif self.state == State.LOCKED:
-            if self.clear_since is None:
-                self.clear_since = now
-            if now - self.clear_since >= config.COOLDOWN_S:
-                self.state = State.SAFE
+            # Require primary user to be visible AND present continuously for COOLDOWN_S before unlocking
+            if obs.primary_present:
+                if self.clear_since is None:
+                    self.clear_since = now
+                elif now - self.clear_since >= config.COOLDOWN_S:
+                    self.state = State.SAFE
+            else:
+                self.clear_since = None
         return self.state
 
 
@@ -131,7 +135,14 @@ def main():
                 if state == State.LOCKED and not args.dry_run:
                     shield.show(engine.reason)
                     if audit:
-                        audit.record(engine.reason, obs.frame)
+                        import threading
+                        threading.Thread(target=audit.record, args=(engine.reason, obs.frame), daemon=True).start()
+                    try:
+                        import threading
+                        from cloud_sync import push_alert
+                        threading.Thread(target=push_alert, args=(engine.reason, state.value), daemon=True).start()
+                    except Exception:
+                        pass
                 elif state == State.SAFE:
                     shield.hide()
         if args.debug:

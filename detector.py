@@ -89,12 +89,18 @@ class Detector(threading.Thread):
         centers = [((x1 + x2) / 2 / w, (y1 + y2) / 2 / h) for x1, y1, x2, y2 in boxes]
         big = [i for i, b in enumerate(boxes) if (b[2] - b[0]) / w >= config.PRIMARY_MIN_WIDTH]
         if self._primary and now - self._primary_seen < config.PRIMARY_REACQUIRE_S:
-            big = [i for i in big if math.dist(centers[i], self._primary) <= config.PRIMARY_MAX_JUMP]
-            score = lambda i: -math.dist(centers[i], self._primary)
-        else:  # acquire: large and central wins
-            score = lambda i: (boxes[i][2] - boxes[i][0]) / w - 0.5 * math.dist(centers[i], (0.5, 0.5))
+            big_candidates = [i for i in big if math.dist(centers[i], self._primary) <= config.PRIMARY_MAX_JUMP]
+            if big_candidates:
+                score = lambda i: -math.dist(centers[i], self._primary)
+                best = max(big_candidates, key=score)
+                self._primary, self._primary_seen = centers[best], now
+                return best
+            # Sudden movement or tracking jitter: reset primary to allow immediate reacquisition
+            self._primary = None
+
         if not big:
             return None
+        score = lambda i: (boxes[i][2] - boxes[i][0]) / w - 0.5 * math.dist(centers[i], (0.5, 0.5))
         best = max(big, key=score)
         self._primary, self._primary_seen = centers[best], now
         return best
