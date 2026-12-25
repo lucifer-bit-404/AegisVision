@@ -3,7 +3,6 @@
 venv/
 __pycache__/
 *.py[cod]
-*.pt
 *.db
 *.sqlite3
 *.enc
@@ -14,6 +13,10 @@ snapshots/
 *.jpg
 *.png
 .env
+
+# Models & Weights
+*.task
+*.pt
 
 # Serverpod & Dart
 .dart_tool/

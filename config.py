@@ -7,17 +7,17 @@ BASE_DIR = Path(__file__).resolve().parent
 # Camera
 FRAME_W, FRAME_H = 640, 480
 
-# Faces
-MAX_FACES = 4
-MIN_DETECTION_CONF = 0.5
-YAW_LIMIT_DEG = 30.0          # head turned less than this = "facing the screen" (head pose, not eye gaze)
-PITCH_LIMIT_DEG = 25.0
-PRIMARY_MIN_WIDTH = 0.15      # primary face must span >= 15% of frame width (arm's length)
-PRIMARY_MAX_JUMP = 0.25       # max movement between frames (fraction of width) to stay "primary"
+# Faces (Optimized for multi-face, dim lighting, tilted / background faces)
+MAX_FACES = 10
+MIN_DETECTION_CONF = 0.3      # Lowered confidence to detect small/dim background faces
+YAW_LIMIT_DEG = 50.0          # Widened head-pose limit for tilted or side-facing bystanders
+PITCH_LIMIT_DEG = 40.0
+PRIMARY_MIN_WIDTH = 0.12      # primary face must span >= 12% of frame width
+PRIMARY_MAX_JUMP = 0.30       # max movement between frames to stay "primary"
 PRIMARY_REACQUIRE_S = 2.0     # wait before another face can become primary
 
 # State machine
-CONFIRM_FRAMES = 3            # consecutive threat frames before LOCKED
+CONFIRM_FRAMES = 2            # consecutive threat frames before locking (fast reaction)
 COOLDOWN_S = 2.0              # continuous clear time before unlocking
 AWAY_LOCK_S = 10.0            # lock if primary is absent/looking away this long; 0 disables
 SNOOZE_S = 10.0               # pause after the clear hotkey
@@ -25,9 +25,9 @@ SNOOZE_S = 10.0               # pause after the clear hotkey
 # Phone check (optional)
 PHONE_ENABLED = True
 PHONE_WEIGHTS = BASE_DIR / "yolov8n.pt"
-PHONE_CONF = 0.50
-PHONE_EVERY_N = 5
-PHONE_CONFIRM_HITS = 2        # consecutive sampled hits, so one bad box cannot lock
+PHONE_CONF = 0.25             # Lowered confidence for small or dim smartphones
+PHONE_EVERY_N = 3             # Sample more frequently
+PHONE_CONFIRM_HITS = 2        # consecutive sampled hits
 
 # Overlay: "stealth" (solid dark) or "blur" (blurred still of the screen)
 OVERLAY_MODE = "blur"

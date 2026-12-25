@@ -63,7 +63,10 @@ def draw_debug(cv2, obs, state):
         color = (0, 255, 0) if role == "USER" else (0, 0, 255)
         cv2.rectangle(view, (x1, y1), (x2, y2), color, 2)
         cv2.putText(view, f"{role} y{yaw:.0f} p{pitch:.0f}", (x1, max(y1 - 8, 15)), 0, 0.6, color, 2)
-    cv2.putText(view, f"{state.value} phone={obs.phone}", (10, 25), 0, 0.7, (0, 255, 255), 2)
+    for (x1, y1, x2, y2, conf) in getattr(obs, 'phone_boxes', []):
+        cv2.rectangle(view, (x1, y1), (x2, y2), (0, 165, 255), 2)
+        cv2.putText(view, f"PHONE {conf:.2f}", (x1, max(y1 - 8, 15)), 0, 0.6, (0, 165, 255), 2)
+    cv2.putText(view, f"{state.value} phone={obs.phone} bystander={obs.bystander_facing}", (10, 25), 0, 0.7, (0, 255, 255), 2)
     cv2.imshow("AegisVision debug", view)
     cv2.waitKey(1)
 
