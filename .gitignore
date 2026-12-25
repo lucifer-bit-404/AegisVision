@@ -1,5 +1,6 @@
 # Python
 .venv/
+.venv*/
 venv/
 __pycache__/
 *.py[cod]
@@ -14,6 +15,7 @@ snapshots/
 *.jpg
 *.png
 .env
+requirements.no-mp.txt
 
 # Serverpod & Dart
 .dart_tool/

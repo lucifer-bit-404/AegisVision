@@ -16,9 +16,10 @@ This document outlines the deployment and integration guide for **AegisVision's 
 ---
 
 ## 📡 Live Serverpod Cloud Endpoints
-- **Web Dashboard & Status**: `https://aegisvision.serverpod.cloud/` (or your Serverpod Cloud deployment URL)
-- **Health Check API**: `https://aegisvision.serverpod.cloud/health`
-- **Alerts Ingest API**: `https://aegisvision.serverpod.cloud/api/alerts` (`POST` & `GET`)
+- **Web Dashboard & Status**: `https://aegisvision.serverpod.space/`
+- **Health Check API**: `https://aegisvision.serverpod.space/health`
+- **Alerts Ingest API**: `https://aegisvision.serverpod.space/api/alerts` (`POST` & `GET`)
+- **RPC API Host**: `https://aegisvision.api.serverpod.space/`
 
 ---
 
@@ -50,7 +51,7 @@ This document outlines the deployment and integration guide for **AegisVision's 
 1. **Verify Cloud Health**:
    Open browser or curl:
    ```powershell
-   curl https://aegisvision.serverpod.cloud/health
+   curl https://aegisvision.serverpod.space/health
    ```
    *Expected response*: `{"status":"healthy","service":"AegisVision Serverpod Cloud Companion",...}`
 
@@ -59,12 +60,16 @@ This document outlines the deployment and integration guide for **AegisVision's 
    ```powershell
    python main.py
    ```
-   When a threat is detected (e.g. user away or bystander), metadata is automatically and asynchronously synced to Serverpod Cloud.
+   Or test cloud sync directly:
+   ```powershell
+   python main.py --test-cloud
+   ```
+   When a threat is detected (e.g. user away, bystander, or phone), metadata is automatically and asynchronously synced to Serverpod Cloud.
 
 ---
 
 ## 📋 Google Form Submission Checklist
 - [x] Project built successfully with Serverpod Cloud backend.
-- [x] Live Serverpod Cloud URL verified (`https://aegisvision.serverpod.cloud`).
+- [x] Live Serverpod Cloud URL verified (`https://aegisvision.serverpod.space/`).
 - [x] Edge-AI privacy model maintained 100% offline for video/webcam.
 - [x] **Submit ONLY the Serverpod Cloud deployment URL in the Google Form.**

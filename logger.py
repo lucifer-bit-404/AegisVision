@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import sqlite3
+import threading
 
 from cryptography.fernet import Fernet, InvalidToken
 
@@ -25,10 +26,12 @@ def _fernet():
 
 
 class AuditLog:
-    def __init__(self):
-        config.DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    def __init__(self, db_path=None):
+        target = db_path or config.DB_PATH
+        target.parent.mkdir(parents=True, exist_ok=True)
         self.fernet = _fernet()
-        self.db = sqlite3.connect(config.DB_PATH, timeout=10.0)
+        self._lock = threading.Lock()
+        self.db = sqlite3.connect(target, timeout=10.0, check_same_thread=False)
         try:
             self.db.execute("PRAGMA journal_mode=WAL;")
         except Exception:
@@ -45,22 +48,45 @@ class AuditLog:
                 ok, jpg = cv2.imencode(".jpg", frame)   # memory only, no image file
                 if ok:
                     data["jpeg_b64"] = base64.b64encode(jpg.tobytes()).decode()
-            with self.db:
-                self.db.execute("INSERT INTO events(ts, payload) VALUES (?, ?)",
-                                (dt.datetime.now().isoformat(timespec="seconds"),
-                                 self.fernet.encrypt(json.dumps(data).encode())))
+            encrypted = self.fernet.encrypt(json.dumps(data).encode())
+            ts = dt.datetime.now().isoformat(timespec="seconds")
+            with self._lock:
+                with self.db:
+                    self.db.execute(
+                        "INSERT INTO events(ts, payload) VALUES (?, ?)",
+                        (ts, encrypted),
+                    )
         except Exception as exc:     # logging must never stop the shield
             log.error("Could not write audit event: %s", exc)
 
     def events(self, limit=20):
-        rows = self.db.execute("SELECT ts, payload FROM events ORDER BY id DESC LIMIT ?", (limit,))
+        with self._lock:
+            rows = self.db.execute(
+                "SELECT ts, payload FROM events ORDER BY id DESC LIMIT ?", (limit,)
+            ).fetchall()
         for ts, blob in rows:
             try:
                 yield ts, json.loads(self.fernet.decrypt(blob))
             except InvalidToken:
                 yield ts, {"reason": "<cannot decrypt: different key>"}
 
+    def count(self):
+        with self._lock:
+            row = self.db.execute("SELECT COUNT(*) FROM events").fetchone()
+        return int(row[0]) if row else 0
+
+    def close(self):
+        with self._lock:
+            self.db.close()
+
 
 if __name__ == "__main__":
-    for ts, data in AuditLog().events():
-        print(ts, data["reason"], "[snapshot]" if "jpeg_b64" in data else "")
+    audit = AuditLog()
+    try:
+        items = list(audit.events(limit=50))
+        if not items:
+            print("No audit events recorded yet.")
+        for ts, data in items:
+            print(ts, data["reason"], "[snapshot]" if "jpeg_b64" in data else "")
+    finally:
+        audit.close()
