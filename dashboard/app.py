@@ -1,6 +1,12 @@
 """Local Streamlit audit & telemetry dashboard for AegisVision (100% offline SQLite viewer + optional cloud status)."""
 import json
+import sys
 import urllib.request
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
 
 import streamlit as st
 
@@ -45,10 +51,10 @@ if events:
         }
         for ts, data in events
     ]
-    st.dataframe(rows, use_container_width=True)
+    st.dataframe(rows, width="stretch")
 else:
     st.info("No local encrypted threat events recorded yet. Run `python main.py` to start monitoring.")
 
 if cloud_alerts:
     st.subheader("Serverpod Cloud Synced Telemetry")
-    st.dataframe(cloud_alerts, use_container_width=True)
+    st.dataframe(cloud_alerts, width="stretch")
