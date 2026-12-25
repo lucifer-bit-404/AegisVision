@@ -4,20 +4,20 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 
-# Camera
-FRAME_W, FRAME_H = 640, 480
+# Camera (Try 1280x720, fallback to 640x480)
+FRAME_W, FRAME_H = 1280, 720
 
-# Faces (Optimized for multi-face, dim lighting, tilted / background faces)
-MAX_FACES = 10
-MIN_DETECTION_CONF = 0.3      # Lowered confidence to detect small/dim background faces
-YAW_LIMIT_DEG = 50.0          # Widened head-pose limit for tilted or side-facing bystanders
-PITCH_LIMIT_DEG = 40.0
+# Faces (Optimized for close-up landmarks + distant face detection)
+MAX_FACES = 6
+MIN_DETECTION_CONF = 0.3      # Lowered confidence to detect farther background faces
+YAW_LIMIT_DEG = 45.0          # Head pose limits for screen-facing check
+PITCH_LIMIT_DEG = 35.0
 PRIMARY_MIN_WIDTH = 0.12      # primary face must span >= 12% of frame width
 PRIMARY_MAX_JUMP = 0.30       # max movement between frames to stay "primary"
 PRIMARY_REACQUIRE_S = 2.0     # wait before another face can become primary
 
 # State machine
-CONFIRM_FRAMES = 2            # consecutive threat frames before locking (fast reaction)
+CONFIRM_FRAMES = 2            # consecutive threat frames before locking
 COOLDOWN_S = 2.0              # continuous clear time before unlocking
 AWAY_LOCK_S = 10.0            # lock if primary is absent/looking away this long; 0 disables
 SNOOZE_S = 10.0               # pause after the clear hotkey
@@ -25,9 +25,9 @@ SNOOZE_S = 10.0               # pause after the clear hotkey
 # Phone check (optional)
 PHONE_ENABLED = True
 PHONE_WEIGHTS = BASE_DIR / "yolov8n.pt"
-PHONE_CONF = 0.25             # Lowered confidence for small or dim smartphones
-PHONE_EVERY_N = 3             # Sample more frequently
-PHONE_CONFIRM_HITS = 2        # consecutive sampled hits
+PHONE_CONF = 0.25
+PHONE_EVERY_N = 3
+PHONE_CONFIRM_HITS = 2
 
 # Overlay: "stealth" (solid dark) or "blur" (blurred still of the screen)
 OVERLAY_MODE = "blur"

@@ -39,36 +39,40 @@ class Detector(threading.Thread):
         self._primary_seen = 0.0
         self._phone_hits = 0
         self._yolo = None
-        self._use_tasks = False
-        self._landmarker = None
+        self._face_detection = None
 
     def stop(self):
         self._halt.set()
 
     def _open_camera(self):
         backends = [self.cv2.CAP_DSHOW, self.cv2.CAP_ANY] if os.name == "nt" else [self.cv2.CAP_ANY]
+        resolutions = [(1280, 720), (config.FRAME_W, config.FRAME_H), (640, 480)]
         for backend in backends:
-            cap = self.cv2.VideoCapture(self.camera_index, backend)
-            if cap.isOpened():
-                cap.set(self.cv2.CAP_PROP_FRAME_WIDTH, config.FRAME_W)
-                cap.set(self.cv2.CAP_PROP_FRAME_HEIGHT, config.FRAME_H)
-                cap.set(self.cv2.CAP_PROP_BUFFERSIZE, 1)
-                return cap
-            cap.release()
+            for w, h in resolutions:
+                cap = self.cv2.VideoCapture(self.camera_index, backend)
+                if cap.isOpened():
+                    cap.set(self.cv2.CAP_PROP_FRAME_WIDTH, w)
+                    cap.set(self.cv2.CAP_PROP_FRAME_HEIGHT, h)
+                    cap.set(self.cv2.CAP_PROP_BUFFERSIZE, 1)
+                    ok, frame = cap.read()
+                    if ok and frame is not None:
+                        log.info("Opened camera at resolution %dx%d", w, h)
+                        return cap
+                cap.release()
         return None
 
     def _load_phone_model(self):
         if not (config.PHONE_ENABLED and config.PHONE_WEIGHTS.is_file()):
-            log.warning("⚠️ WARNING: YOLO weights file (%s) not found in project folder! Phone detection is disabled. Download yolov8n.pt to enable smartphone detection.", config.PHONE_WEIGHTS.name)
+            log.warning("Phone check OFF (disabled, or %s not found).", config.PHONE_WEIGHTS.name)
             return
         try:
             os.environ["YOLO_OFFLINE"] = "True"
             from ultralytics import YOLO, settings
             settings.update({"sync": False})   # disable analytics
             self._yolo = YOLO(str(config.PHONE_WEIGHTS))
-            log.info("Phone check ON (YOLOv8 loaded successfully).")
+            log.info("Phone check ON.")
         except Exception as exc:
-            log.warning("Phone check OFF due to error: %s", exc)
+            log.warning("Phone check OFF: %s", exc)
 
     def _head_pose(self, lm, w, h):
         """Return (yaw, pitch) in degrees relative to the face-to-camera line."""
@@ -86,6 +90,19 @@ class Detector(threading.Thread):
         pitch = math.degrees(math.atan2(fy, math.hypot(fx, fz)) - math.atan2(-ty, math.hypot(tx, tz)))
         return (yaw + 180) % 360 - 180, pitch
 
+    def _iou(self, box1, box2):
+        x1 = max(box1[0], box2[0])
+        y1 = max(box1[1], box2[1])
+        x2 = min(box1[2], box2[2])
+        y2 = min(box1[3], box2[3])
+        inter = max(0, x2 - x1) * max(0, y2 - y1)
+        if inter == 0:
+            return 0.0
+        area1 = (box1[2] - box1[0]) * (box1[3] - box1[1])
+        area2 = (box2[2] - box2[0]) * (box2[3] - box2[1])
+        union = area1 + area2 - inter
+        return inter / union if union > 0 else 0.0
+
     def _pick_primary(self, boxes, w, h):
         now = time.monotonic()
         centers = [((x1 + x2) / 2 / w, (y1 + y2) / 2 / h) for x1, y1, x2, y2 in boxes]
@@ -101,7 +118,6 @@ class Detector(threading.Thread):
 
         if not big:
             return None
-        # Largest and most central face wins as primary user
         score = lambda i: (boxes[i][2] - boxes[i][0]) / w - 0.5 * math.dist(centers[i], (0.5, 0.5))
         best = max(big, key=score)
         self._primary, self._primary_seen = centers[best], now
@@ -124,38 +140,65 @@ class Detector(threading.Thread):
 
     def _analyse(self, mesh, frame, seq):
         h, w = frame.shape[:2]
-        if self._use_tasks and self._landmarker:
-            mp_image = self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=self.cv2.cvtColor(frame, self.cv2.COLOR_BGR2RGB))
-            result = self._landmarker.detect(mp_image)
-            marks = [f for f in (result.face_landmarks or [])]
-        else:
-            result = mesh.process(self.cv2.cvtColor(frame, self.cv2.COLOR_BGR2RGB))
-            marks = [f.landmark for f in (result.multi_face_landmarks or [])]
+        rgb = self.cv2.cvtColor(frame, self.cv2.COLOR_BGR2RGB)
 
-        boxes = [(min(p.x for p in lm) * w, min(p.y for p in lm) * h,
-                  max(p.x for p in lm) * w, max(p.y for p in lm) * h) for lm in marks]
-        
+        # 1. Primary FaceMesh pass (close-up landmarks & solvePnP)
+        mesh_result = mesh.process(rgb)
+        marks = [f.landmark for f in (mesh_result.multi_face_landmarks or [])]
+        mesh_boxes = [(min(p.x for p in lm) * w, min(p.y for p in lm) * h,
+                       max(p.x for p in lm) * w, max(p.y for p in lm) * h) for lm in marks]
+
+        # 2. Secondary FaceDetection pass (model_selection=1 for distant/dimmer background faces)
+        det_boxes = []
+        if self._face_detection:
+            det_result = self._face_detection.process(rgb)
+            if det_result.detections:
+                for det in det_result.detections:
+                    bbox = det.location_data.relative_bounding_box
+                    x1 = int(bbox.xmin * w)
+                    y1 = int(bbox.ymin * h)
+                    x2 = int((bbox.xmin + bbox.width) * w)
+                    y2 = int((bbox.ymin + bbox.height) * h)
+                    det_boxes.append((max(0, x1), max(0, y1), min(w, x2), min(h, y2)))
+
+        # Combine and deduplicate overlapping boxes (IoU ~0.4)
+        combined_faces = [] # list of (box, landmarks_or_none, yaw, pitch)
+        for i, mbox in enumerate(mesh_boxes):
+            # compute head pose
+            pose = self._head_pose(marks[i], w, h)
+            yaw, pitch = pose if pose else (0.0, 0.0)
+            combined_faces.append((mbox, marks[i], yaw, pitch))
+
+        for dbox in det_boxes:
+            # Check IoU against all existing combined faces
+            matched = False
+            for cface in combined_faces:
+                if self._iou(dbox, cface[0]) >= 0.4:
+                    matched = True
+                    break
+            if not matched:
+                # Distant face detected by FaceDetection but missed by FaceMesh
+                combined_faces.append((dbox, None, 0.0, 0.0))
+
+        # Extract all boxes
+        boxes = [cf[0] for cf in combined_faces]
         primary = self._pick_primary(boxes, w, h)
         phone_detected, phone_boxes = self._phone_check(frame, seq)
         obs = Observation(seq, False, False, phone_detected, frame=frame, phone_boxes=phone_boxes)
 
-        for i, (lm, box) in enumerate(zip(marks, boxes)):
-            pose = self._head_pose(lm, w, h)
-            if pose is None:
-                yaw, pitch = 0.0, 0.0
-                facing = (i != primary)  # If head pose estimation fails for dim/tilted secondary face, still treat as potential bystander
-            else:
-                yaw, pitch = pose
-                facing = abs(yaw) <= config.YAW_LIMIT_DEG and abs(pitch) <= config.PITCH_LIMIT_DEG
+        for i, (box, lm, yaw, pitch) in enumerate(combined_faces):
+            facing = abs(yaw) <= config.YAW_LIMIT_DEG and abs(pitch) <= config.PITCH_LIMIT_DEG
+            if lm is None:
+                facing = True  # Distant/dim background faces count as present/bystanders
 
             if i == primary:
                 obs.primary_present = facing or True
             else:
-                # Any detected secondary face present in frame behind/beside user triggers bystander alert
                 obs.bystander_facing = True
 
             role = "USER" if i == primary else "BYSTANDER"
             obs.faces.append((tuple(map(int, box)), role, yaw, pitch))
+
         return obs
 
     def run(self):
@@ -167,35 +210,15 @@ class Detector(threading.Thread):
             self.cv2, self.np, self.mp = cv2, np, mp
             self._load_phone_model()
             
-            mesh = None
-            try:
-                mesh = mp.solutions.face_mesh.FaceMesh(
-                    max_num_faces=config.MAX_FACES,
-                    min_detection_confidence=config.MIN_DETECTION_CONF,
-                    min_tracking_confidence=config.MIN_DETECTION_CONF)
-                self._use_tasks = False
-            except AttributeError:
-                self._use_tasks = True
-                import urllib.request
-                from mediapipe.tasks import python
-                from mediapipe.tasks.python import vision
+            mesh = mp.solutions.face_mesh.FaceMesh(
+                max_num_faces=config.MAX_FACES,
+                min_detection_confidence=config.MIN_DETECTION_CONF,
+                min_tracking_confidence=config.MIN_DETECTION_CONF)
 
-                model_path = config.BASE_DIR / "face_landmarker.task"
-                if not model_path.is_file():
-                    log.info("Downloading MediaPipe face_landmarker.task model...")
-                    url = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"
-                    urllib.request.urlretrieve(url, model_path)
-                
-                base_options = python.BaseOptions(model_asset_path=str(model_path))
-                options = vision.FaceLandmarkerOptions(
-                    base_options=base_options,
-                    running_mode=vision.RunningMode.IMAGE,
-                    num_faces=config.MAX_FACES,
-                    min_face_detection_confidence=config.MIN_DETECTION_CONF,
-                    min_tracking_confidence=config.MIN_DETECTION_CONF,
-                )
-                self._landmarker = vision.FaceLandmarker.create_from_options(options)
-                log.info("MediaPipe Tasks FaceLandmarker loaded successfully.")
+            # Lightweight secondary face detection pass (model_selection=1 for 0-5m full-range)
+            self._face_detection = mp.solutions.face_detection.FaceDetection(
+                model_selection=1,
+                min_detection_confidence=config.MIN_DETECTION_CONF)
 
             cap = self._open_camera()
             if cap is None:
