@@ -79,14 +79,24 @@ class AuditLog:
         with self._lock:
             self.db.close()
 
+    def clear(self):
+        with self._lock:
+            with self.db:
+                self.db.execute("DELETE FROM events")
+
 
 if __name__ == "__main__":
+    import sys
     audit = AuditLog()
     try:
-        items = list(audit.events(limit=50))
-        if not items:
-            print("No audit events recorded yet.")
-        for ts, data in items:
-            print(ts, data["reason"], "[snapshot]" if "jpeg_b64" in data else "")
+        if len(sys.argv) > 1 and sys.argv[1] == "--clear":
+            audit.clear()
+            print("All audit logs cleared.")
+        else:
+            items = list(audit.events(limit=50))
+            if not items:
+                print("No audit events recorded yet.")
+            for ts, data in items:
+                print(ts, data["reason"], "[snapshot]" if "jpeg_b64" in data else "")
     finally:
         audit.close()
