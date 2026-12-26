@@ -1,22 +1,27 @@
-# AegisVision (MVP core engine)
-Offline shoulder-surfing shield. Author: Rohan Pradhan (EchoVerse 2026).
+# AegisVision (EchoVerse 2026)
+Offline Edge-AI shoulder-surfing & camera privacy shield with optional Serverpod Cloud telemetry. Author: Rohan Pradhan.
+
+## Live Serverpod Cloud Companion
+- Dashboard: https://aegisvision.serverpod.space/
+- Health API: https://aegisvision.serverpod.space/health
+- Alerts API: https://aegisvision.serverpod.space/api/alerts
 
 ## Setup (Windows PowerShell, inside this folder)
 ```powershell
-py -3.11 -m venv .venv
-.venv\Scripts\python -m pip install --upgrade pip
-.venv\Scripts\python -m pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
-Calling `.venv\Scripts\python` directly avoids activation-policy errors.
+(Or use `venv\Scripts\python -m pip install -r requirements.txt`.)
 
 ## Run
 ```powershell
-.venv\Scripts\python main.py --dry-run --debug   # tune first: no overlay, no log
-.venv\Scripts\python main.py --debug
-.venv\Scripts\python main.py --camera 0
-.venv\Scripts\python logger.py                   # list logged events
+python main.py --dry-run --debug   # tune first: no overlay, no log
+python main.py --debug             # live shield + debug bounding boxes
+python main.py                     # live shield
+python main.py --test-cloud        # verify Serverpod Cloud sync
+python logger.py                   # list local encrypted audit events
+streamlit run dashboard/app.py     # local encrypted audit dashboard
 ```
-Hotkeys: Ctrl+Alt+U clear (10 s snooze), Ctrl+Alt+P pause, Ctrl+Alt+Q quit.
+Hotkeys: `Ctrl+Alt+U` clear (10 s snooze), `Ctrl+Alt+P` pause, `Ctrl+Alt+Q` quit.
 
 ## Phone check (optional)
 ```powershell

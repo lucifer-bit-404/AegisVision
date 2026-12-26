@@ -1,6 +1,8 @@
-# Python 3.10-3.13 compatible
-mediapipe>=0.10.33
+# Python 3.10-3.13 (64-bit)
+mediapipe>=0.10.21
 numpy>=1.26
-opencv-contrib-python>=4.10
+opencv-python>=4.9.0
 cryptography>=42
 pillow>=10
+ultralytics>=8.2.0
+streamlit>=1.35.0

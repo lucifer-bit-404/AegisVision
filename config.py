@@ -1,8 +1,11 @@
 """Tunables. Every number is a PROTOTYPE ASSUMPTION, not a benchmarked result.
 Calibrate in the demo room."""
+import sys
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent
+# Supports both source runs (`python main.py`) and future PyInstaller `.exe` bundles.
+BASE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+APP_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else BASE_DIR
 
 # Camera (Try 1280x720, fallback to 640x480)
 FRAME_W, FRAME_H = 1280, 720
@@ -34,6 +37,12 @@ OVERLAY_MODE = "blur"
 BLUR_RADIUS = 18
 
 # Logging
-DB_PATH = BASE_DIR / "data" / "aegis_logs.db"
+DB_PATH = APP_DIR / "data" / "aegis_logs.db"
 KEY_PATH = Path.home() / ".aegisvision" / "fernet.key"   # outside the repo
 SAVE_SNAPSHOTS = False        # opt in: this photographs other people
+
+# Serverpod Cloud Companion Sync (non-sensitive metadata only)
+CLOUD_SYNC_ENABLED = True
+CLOUD_DASHBOARD_URL = "https://aegisvision.serverpod.space/"
+CLOUD_API_URL = "https://aegisvision.serverpod.space/api/alerts"
+CLOUD_TIMEOUT_S = 3.0

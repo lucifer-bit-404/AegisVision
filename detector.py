@@ -23,21 +23,23 @@ class Observation:
     primary_present: bool      # primary user visible AND facing the screen
     bystander_facing: bool
     phone: bool
-    faces: list = field(default_factory=list)  # (box, role, yaw, pitch)
+    faces: list = field(default_factory=list)        # (box, role, yaw, pitch)
     phone_boxes: list = field(default_factory=list)  # (x1, y1, x2, y2, conf)
     frame: object = None
 
 
 class Detector(threading.Thread):
-    def __init__(self, camera_index=0):
+    def __init__(self, camera_index=0, video_path=None):
         super().__init__(daemon=True)
         self.camera_index = camera_index
+        self.video_path = video_path
         self.latest = None
         self.failed = False
         self._halt = threading.Event()
         self._primary = None       # (cx, cy)
         self._primary_seen = 0.0
         self._phone_hits = 0
+        self._last_phone_boxes = []
         self._yolo = None
         self._face_detection = None
 
@@ -45,6 +47,9 @@ class Detector(threading.Thread):
         self._halt.set()
 
     def _open_camera(self):
+        if self.video_path:
+            cap = self.cv2.VideoCapture(str(self.video_path))
+            return cap if cap.isOpened() else None
         backends = [self.cv2.CAP_DSHOW, self.cv2.CAP_ANY] if os.name == "nt" else [self.cv2.CAP_ANY]
         resolutions = [(1280, 720), (config.FRAME_W, config.FRAME_H), (640, 480)]
         for backend in backends:
@@ -62,6 +67,7 @@ class Detector(threading.Thread):
         return None
 
     def _load_phone_model(self):
+        # Only load local weights: never let the library download anything at runtime.
         if not (config.PHONE_ENABLED and config.PHONE_WEIGHTS.is_file()):
             log.warning("Phone check OFF (disabled, or %s not found).", config.PHONE_WEIGHTS.name)
             return
@@ -110,8 +116,7 @@ class Detector(threading.Thread):
         if self._primary and now - self._primary_seen < config.PRIMARY_REACQUIRE_S:
             big_candidates = [i for i in big if math.dist(centers[i], self._primary) <= config.PRIMARY_MAX_JUMP]
             if big_candidates:
-                score = lambda i: -math.dist(centers[i], self._primary)
-                best = max(big_candidates, key=score)
+                best = max(big_candidates, key=lambda i: -math.dist(centers[i], self._primary))
                 self._primary, self._primary_seen = centers[best], now
                 return best
             self._primary = None
@@ -124,19 +129,19 @@ class Detector(threading.Thread):
         return best
 
     def _phone_check(self, frame, seq):
-        phone_boxes = []
         if self._yolo and seq % config.PHONE_EVERY_N == 0:
             try:  # COCO class 67 = cell phone
                 res = self._yolo(frame, classes=[67], conf=config.PHONE_CONF, verbose=False)[0]
+                boxes = []
                 for box in res.boxes.data.tolist():
-                    x1, y1, x2, y2, conf, cls = box[:6]
-                    phone_boxes.append((int(x1), int(y1), int(x2), int(y2), float(conf)))
-                self._phone_hits = self._phone_hits + 1 if len(res.boxes) else 0
+                    x1, y1, x2, y2, conf = box[:5]
+                    boxes.append((int(x1), int(y1), int(x2), int(y2), float(conf)))
+                self._last_phone_boxes = boxes
+                self._phone_hits = self._phone_hits + 1 if boxes else 0
             except Exception as exc:
-                log.warning("Phone check error: %s", exc)
-                self._yolo, self._phone_hits = None, 0
-        has_phone = self._phone_hits >= config.PHONE_CONFIRM_HITS
-        return has_phone, phone_boxes
+                log.warning("Phone check disabled after error: %s", exc)
+                self._yolo, self._phone_hits, self._last_phone_boxes = None, 0, []
+        return self._phone_hits >= config.PHONE_CONFIRM_HITS, list(self._last_phone_boxes)
 
     def _analyse(self, mesh, frame, seq):
         h, w = frame.shape[:2]
@@ -192,7 +197,7 @@ class Detector(threading.Thread):
                 facing = True  # Distant/dim background faces count as present/bystanders
 
             if i == primary:
-                obs.primary_present = facing or True
+                obs.primary_present = facing
             else:
                 obs.bystander_facing = True
 
@@ -203,6 +208,7 @@ class Detector(threading.Thread):
 
     def run(self):
         cap = None
+        mesh = None
         try:
             import cv2
             import mediapipe as mp
@@ -222,11 +228,15 @@ class Detector(threading.Thread):
 
             cap = self._open_camera()
             if cap is None:
-                raise RuntimeError(f"Cannot open camera {self.camera_index}. Try --camera 1.")
+                target = self.video_path or f"camera {self.camera_index}"
+                raise RuntimeError(f"Cannot open {target}. Try --camera 1.")
             seq = fails = 0
             while not self._halt.is_set():
                 ok, frame = cap.read() if cap else (False, None)
                 if not ok:
+                    if self.video_path:
+                        cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                        continue
                     fails += 1
                     if fails % 30 == 0:
                         log.error("No frames from camera; reopening.")
@@ -237,9 +247,13 @@ class Detector(threading.Thread):
                     continue
                 fails, seq = 0, seq + 1
                 self.latest = self._analyse(mesh, frame, seq)
-        except Exception as exc:
-            log.exception("Detector stopped: %s", exc)
+        except Exception:
+            log.exception("Detector stopped.")
             self.failed = True
         finally:
             if cap:
                 cap.release()
+            if mesh:
+                mesh.close()
+            if self._landmarker:
+                self._landmarker.close()
