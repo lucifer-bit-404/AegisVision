@@ -1,8 +1,8 @@
 # AegisVision (EchoVerse 2026)
-Offline Edge-AI shoulder-surfing & camera privacy shield with optional Serverpod Cloud telemetry. Author: Rohan Pradhan.
+Offline Edge-AI shoulder-surfing & camera privacy shield with Serverpod Cloud companion dashboard & telemetry. Author: Rohan Pradhan.
 
 ## Live Serverpod Cloud Companion
-- Dashboard: https://aegisvision.serverpod.space/
+- Web Dashboard: https://aegisvision.serverpod.space/
 - Health API: https://aegisvision.serverpod.space/health
 - Alerts API: https://aegisvision.serverpod.space/api/alerts
 
@@ -17,15 +17,13 @@ python -m pip install -r requirements.txt
 python main.py --dry-run --debug   # tune first: no overlay, no log
 python main.py --debug             # live shield + debug bounding boxes
 python main.py                     # live shield
-python main.py --test-cloud        # verify Serverpod Cloud sync
 python logger.py                   # list local encrypted audit events
-streamlit run dashboard/app.py     # local encrypted audit dashboard
 ```
 Hotkeys: `Ctrl+Alt+U` clear (10 s snooze), `Ctrl+Alt+P` pause, `Ctrl+Alt+Q` quit.
 
 ## Phone check (optional)
 ```powershell
-.venv\Scripts\python -m pip install ultralytics "opencv-python==4.11.0.86" "numpy<2"
+.venv\Scripts\python -m pip install ultralytics "opencv-python" "numpy"
 .venv\Scripts\python -c "from ultralytics import YOLO; YOLO('yolov8n.pt')"
 ```
 The second line needs internet once. Keep `yolov8n.pt` in this folder. Ultralytics is AGPL-3.0:
@@ -42,7 +40,7 @@ check its terms before publishing or selling.
 - Camera will not open: close Teams/Zoom; Settings > Privacy & security > Camera >
   allow desktop apps; try `--camera 1`; check the laptop's camera shutter.
 - `mediapipe has no attribute solutions`: wrong version; recreate the venv.
-- No mediapipe wheel: use 64-bit Python 3.10-3.12.
+- No mediapipe wheel: use 64-bit Python 3.10-3.13.
 - DLL load failed: install the Microsoft Visual C++ x64 Redistributable.
 - MediaPipe cannot find model files: move the project to a path with only English characters.
 - Far faces missed: Face Mesh is tuned for near faces; demo with the judge about 1 m away.
