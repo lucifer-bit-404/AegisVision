@@ -22,7 +22,7 @@ PRIMARY_REACQUIRE_S = 2.0     # wait before another face can become primary
 # State machine
 CONFIRM_FRAMES = 2            # consecutive threat frames before locking
 COOLDOWN_S = 2.0              # continuous clear time before unlocking
-AWAY_LOCK_S = 10.0            # lock if primary is absent/looking away this long; 0 disables
+AWAY_LOCK_S = 5.0            # lock if primary is absent/looking away this long; 0 disables
 SNOOZE_S = 10.0               # pause after the clear hotkey
 
 # Phone check (optional)
